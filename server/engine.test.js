@@ -147,3 +147,17 @@ test('the log keeps only the most recent moves', () => {
   assert.equal(game.log.length, 12)
   assert.equal(game.log.at(-1).amount, 20000)
 })
+
+test('after a reveal everyone can see who sold which number, and not before', () => {
+  const game = createGame(3, zeroRandom)
+  game.stage = 'selling'
+  game.sale = { table: [{ value: 9000 }, { value: 5000 }, { value: 0 }], submitted: [], plays: {}, results: null, status: 'selecting' }
+  for (const [index, player] of game.players.entries()) player.items = [{ id: index + 1, value: (index + 1) * BID_STEP }]
+
+  playItem(game, 1, 1)
+  playItem(game, 2, 2)
+  assert.deepEqual(gameView(game, 3).sold, {})
+
+  playItem(game, 3, 3)
+  assert.deepEqual(gameView(game, 1).sold, { 1: 1, 2: 2, 3: 3 })
+})

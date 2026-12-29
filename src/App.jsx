@@ -197,6 +197,8 @@ function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver 
         <Standings results={game.results} isHost={view.isHost} nameOf={nameOf} restartGame={restartGame} />
       )}
 
+      {game.stage !== 'buying' && <ItemBoard sold={game.sold} nameOf={nameOf} />}
+
       {game.log.length > 0 && <MoveLog log={game.log} nameOf={nameOf} />}
 
       <section className="panel">
@@ -383,20 +385,13 @@ function SalePanel({ sale, me, seat, game, nameOf, sell }) {
         ))}
       </div>
 
-      {sale.status === 'resolved' && sale.results && (
-        <>
-          <h2>Round result</h2>
-          <ul>
-            {sale.results.map((result) => (
-              <li key={result.seat}>
-                {nameOf(result.seat)} sold {result.item.name} ({dollars(result.item.value)}) for{' '}
-                {result.payout.value === 0 ? 'a void payout' : dollars(result.payout.value)}
-              </li>
-            ))}
-          </ul>
-          <p className="muted">The next sale round starts shortly…</p>
-        </>
-      )}
+      <h2>{sale.status === 'resolved' ? 'Cards revealed' : 'Cards played'}</h2>
+      <div className="cards">
+        {game.players.map((player) => (
+          <PlayedCard key={player.seat} sale={sale} name={nameOf(player.seat)} seat={player.seat} />
+        ))}
+      </div>
+      {sale.status === 'resolved' && <p className="muted">The game continues in a few seconds…</p>}
 
       {sale.status === 'selecting' && locked && (
         <p className="muted">
@@ -427,6 +422,57 @@ function SalePanel({ sale, me, seat, game, nameOf, sell }) {
           </div>
         </>
       )}
+    </section>
+  )
+}
+
+// One player's card for this sale: empty until chosen, face down until everyone has chosen.
+function PlayedCard({ sale, name, seat }) {
+  const result = sale.results?.find((entry) => entry.seat === seat)
+
+  let card = <div className="card slot">Choosing…</div>
+  if (result) {
+    card = (
+      <div className="flip">
+        <div className="card face">
+          <span className="card-name">{result.item.name}</span>
+          <span className="card-value">{dollars(result.item.value)}</span>
+        </div>
+        <div className="card back">?</div>
+      </div>
+    )
+  } else if (sale.submitted.includes(seat)) {
+    card = <div className="card back">?</div>
+  }
+
+  return (
+    <div className="played">
+      <strong className={`player-tag seat-${seat}`}>{name}</strong>
+      {card}
+      {result && (
+        <span>{result.payout.value === 0 ? 'Void payout' : `Gets ${dollars(result.payout.value)}`}</span>
+      )}
+    </div>
+  )
+}
+
+function ItemBoard({ sold, nameOf }) {
+  return (
+    <section className="panel">
+      <h2>Numbers sold</h2>
+      <div className="board">
+        {Array.from({ length: 30 }, (_, index) => index + 1).map((number) => {
+          const seat = sold[number]
+          return (
+            <div key={number} className={`board-cell ${seat ? `seat-${seat}` : ''}`}>
+              <span className="board-number">{number}</span>
+              <span className="board-name" title={seat ? nameOf(seat) : undefined}>
+                {seat ? nameOf(seat) : '—'}
+              </span>
+            </div>
+          )
+        })}
+      </div>
     </section>
   )
 }

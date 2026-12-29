@@ -83,6 +83,7 @@ export function createGame(playerCount, random = Math.random) {
     results: null,
     log: [],
     moves: 0,
+    sold: {},
   }
   startAuction(game)
   return game
@@ -204,6 +205,7 @@ function revealSale(game) {
     const payout = sale.table[rank]
     game.players[play.seat - 1].payouts.push(payout)
     record(game, { type: 'sale', seat: play.seat, item: play.item, amount: payout.value })
+    game.sold[play.item.id] = play.seat
     return { ...play, payout }
   })
   sale.status = 'resolved'
@@ -292,5 +294,6 @@ export function gameView(game, viewerSeat) {
     },
     results: game.results,
     log: game.log,
+    sold: game.sold,
   }
 }
