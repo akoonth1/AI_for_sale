@@ -222,6 +222,17 @@ button.card.selected {
   border-color: var(--border);
 }
 
+/* Empty and face-down cards in a sale are as tall as item cards so the row lines up. */
+.card.item,
+.played .card {
+  height: 124px;
+}
+
+.card-image {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
 .card-name {
   font-weight: 600;
   font-size: 0.85rem;

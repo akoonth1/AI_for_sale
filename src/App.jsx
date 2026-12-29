@@ -3,6 +3,7 @@ import './App.css'
 import { useRoom } from './useRoom.js'
 import { AI_STYLES } from '../server/styles.js'
 import { OPENING_RULES } from '../server/openingRules.js'
+import itemPlaceholder from './assets/item-placeholder.svg'
 
 const BID_STEP = 1000
 
@@ -455,11 +456,10 @@ function SalePanel({ sale, me, seat, game, nameOf, sell }) {
               <button
                 key={item.id}
                 type="button"
-                className={`card ${chosen === item.id ? 'selected' : ''}`}
+                className={`card item ${chosen === item.id ? 'selected' : ''}`}
                 onClick={() => setChosen(item.id)}
               >
-                <span className="card-name">{item.name}</span>
-                <span className="card-value">{dollars(item.value)}</span>
+                <ItemFace item={item} />
               </button>
             ))}
           </div>
@@ -482,9 +482,8 @@ function PlayedCard({ sale, name, seat }) {
   if (result) {
     card = (
       <div className="flip">
-        <div className="card face">
-          <span className="card-name">{result.item.name}</span>
-          <span className="card-value">{dollars(result.item.value)}</span>
+        <div className="card item face">
+          <ItemFace item={result.item} />
         </div>
         <div className="card back">?</div>
       </div>
@@ -584,11 +583,20 @@ function MoveLog({ log, nameOf }) {
   )
 }
 
-function ItemCard({ item }) {
+function ItemFace({ item }) {
   return (
-    <div className="card">
+    <>
+      <img className="card-image" src={itemPlaceholder} alt="" />
       <span className="card-name">{item.name}</span>
       <span className="card-value">{dollars(item.value)}</span>
+    </>
+  )
+}
+
+function ItemCard({ item }) {
+  return (
+    <div className="card item">
+      <ItemFace item={item} />
     </div>
   )
 }
