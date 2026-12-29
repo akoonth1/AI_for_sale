@@ -177,6 +177,8 @@ function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver 
         </button>
       </header>
 
+      <MoneyBar game={game} me={me} seat={seat} />
+
       <section className="players">
         {game.players.map((player) => (
           <PlayerRow key={player.seat} player={player} view={view} nameOf={nameOf} takeOver={takeOver} />
@@ -216,6 +218,36 @@ function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver 
 
       {error && <p className="error">{error}</p>}
     </main>
+  )
+}
+
+// Coins are only taken when you pass or win, so a standing bid is still counted in your coins.
+function MoneyBar({ game, me, seat }) {
+  const bidding = game.auction?.status === 'bidding' && game.auction.active.includes(seat)
+  const committed = game.stage === 'buying' && bidding ? game.auction.bids[seat] : 0
+  const payouts = me.payouts.reduce((sum, payout) => sum + payout.value, 0)
+
+  return (
+    <section className="money-bar">
+      <span>
+        Your coins <strong>{dollars(me.coins)}</strong>
+      </span>
+      {committed > 0 && (
+        <span>
+          Your bid {dollars(committed)} · {dollars(me.coins - committed)} left if you win
+        </span>
+      )}
+      {game.stage !== 'buying' && (
+        <>
+          <span>
+            Payouts <strong>{dollars(payouts)}</strong>
+          </span>
+          <span>
+            Total <strong>{dollars(me.coins + payouts)}</strong>
+          </span>
+        </>
+      )}
+    </section>
   )
 }
 

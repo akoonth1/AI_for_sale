@@ -118,6 +118,27 @@ button.small {
   border-bottom: 1px solid var(--border);
 }
 
+.money-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.money-bar strong {
+  margin-left: 4px;
+  font-family: var(--mono);
+  font-size: 1.3rem;
+}
+
 .players {
   display: flex;
   flex-direction: column;
