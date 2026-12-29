@@ -17,6 +17,7 @@ import {
   roundFinished,
   settleRound,
   sell,
+  setOpeningRule,
   startGame,
   sweepRooms,
   takeOver,
@@ -79,7 +80,7 @@ function botTurn(room) {
   if (game.stage === 'buying' && game.auction?.status === 'bidding') {
     const seat = game.auction.active[game.auction.turn]
     const member = room.members[seat - 1]
-    const action = member?.isBot ? chooseAction(game, seat) : null
+    const action = member?.isBot ? chooseAction(game, seat, Math.random, member.style) : null
     return action ? { member, action } : null
   }
 
@@ -87,7 +88,7 @@ function botTurn(room) {
     for (const [index, member] of room.members.entries()) {
       const seat = index + 1
       if (!member.isBot || game.sale.submitted.includes(seat)) continue
-      const action = chooseAction(game, seat)
+      const action = chooseAction(game, seat, Math.random, member.style)
       if (action) return { member, action }
     }
   }
@@ -192,8 +193,9 @@ io.on('connection', (socket) => {
     })
   })
 
-  socket.on('room:add-bot', (_payload, ack) => act(ack, addBot))
+  socket.on('room:add-bot', (payload, ack) => act(ack, (room, member) => addBot(room, member, payload?.style)))
   socket.on('room:remove-bot', (_payload, ack) => act(ack, removeBot))
+  socket.on('room:opening-rule', (payload, ack) => act(ack, (room, member) => setOpeningRule(room, member, payload?.rule)))
   socket.on('room:start', (_payload, ack) => act(ack, startGame))
   socket.on('room:restart', (_payload, ack) => act(ack, restartGame))
   socket.on('room:take-over', (payload, ack) => act(ack, (room, member) => takeOver(room, member, Number(payload?.seat))))

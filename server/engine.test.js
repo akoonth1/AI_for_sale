@@ -66,6 +66,40 @@ test('last player in pays their whole bid, takes the last item, and opens the ne
   assert.equal(game.players[1].items[0], tableBefore[2]) // the best of the three
 })
 
+test('the opening rule decides who bids first in the next round', () => {
+  // Seat 1 opens, and in both rounds the player who opens wins by outlasting the others.
+  function openers(openingRule) {
+    const game = createGame(3, zeroRandom, openingRule)
+    return [1, 2].map(() => {
+      const [first, second, third] = game.auction.active
+      placeBid(game, first, 1000)
+      pass(game, second)
+      pass(game, third)
+      assert.equal(game.auction.winner, first)
+      advance(game)
+      return game.auction.turnSeat ?? game.auction.active[game.auction.turn]
+    })
+  }
+
+  assert.deepEqual(openers('winner'), [1, 1])
+  assert.deepEqual(openers('afterWinner'), [2, 3])
+  assert.deepEqual(openers('rotate'), [2, 3])
+})
+
+test('taking turns ignores who won, but next-after-the-winner follows them', () => {
+  // Seat 1 opens and seat 3 wins.
+  function nextOpener(openingRule) {
+    const game = createGame(3, zeroRandom, openingRule)
+    pass(game, 1)
+    pass(game, 2)
+    return game.starter
+  }
+
+  assert.equal(nextOpener('winner'), 3)
+  assert.equal(nextOpener('afterWinner'), 1)
+  assert.equal(nextOpener('rotate'), 2)
+})
+
 test('bids must rise, be whole coins, and be affordable', () => {
   const game = createGame(3, zeroRandom)
   assert.ok(placeBid(game, 2, 1000).error, 'not your turn')

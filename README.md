@@ -13,6 +13,16 @@ Same as For Sale (English rulebook, IELLO edition):
 
 Your coins, items and payouts are visible only to you until the game ends.
 
+### Opening bid variants
+
+The host picks one in the lobby. It stays the same when you play again.
+
+- **Winner opens** (default, the rulebook rule): whoever takes the last item bids first next round.
+- **Next after the winner:** the player seated after the winner bids first.
+- **Take turns:** the opening bid moves on one seat each round, whoever wins. A 6-player game has only 5 auctions, so one player does not get to open.
+
+AI players play the rulebook rule as before. Under the other two they adjust their limit when they open the bidding: hard and frugal bid more, premium and middle class stay the same, and the rest bid a little less (depending on the number of players). Selling is simultaneous, so it does not change.
+
 ## Run it
 
 Needs Node 20 or newer.
@@ -42,7 +52,7 @@ Players who close the page or lose connection can reopen it on the same device a
 
 ## AI players and leaving
 
-- The host can add AI players in the lobby to fill seats.
+- The host can add AI players in the lobby to fill seats, and picks a style for each one: Normal, Easy, Hard, or one of nine strategies (frugal, premium, middle class, price manipulator, half-bid exploiter, opportunity investor, card counter, sacrificial, contrarian). The style shows next to the AI's name. A strategy that only covers buying or only selling plays the other half like Normal.
 - If someone drops off mid-game, the host can press **Let AI play** next to their name. They take the seat back when they reconnect.
 - **Leave game** hands your seat to the AI for good. The room closes once no people are left.
 - The host is the first connected person, so the role passes on if the host drops off.

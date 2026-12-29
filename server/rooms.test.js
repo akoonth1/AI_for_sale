@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addBot, createRoom, getRoom, joinRoom, leaveRoom, roomView, startGame, takeOver } from './rooms.js'
+import { addBot, createRoom, getRoom, joinRoom, leaveRoom, restartGame, roomView, setOpeningRule, startGame, takeOver } from './rooms.js'
 
 // Builds a room of connected people, then adds AI players.
 function makeRoom(names, bots = 0) {
@@ -30,6 +30,32 @@ test('the host role passes to someone connected, and returns when the host is ba
 
   ann.connected = true
   assert.equal(roomView(room, bob).hostSeat, 1)
+})
+
+test('each AI player keeps the style the host picked, and unknown styles are refused', () => {
+  const { room, people: [ann] } = makeRoom(['Ann'])
+
+  addBot(room, ann)
+  addBot(room, ann, 'frugal')
+  assert.throws(() => addBot(room, ann, 'cheater'), /Unknown AI style/)
+
+  assert.deepEqual(roomView(room, ann).members.map((m) => m.style), [null, 'normal', 'frugal'])
+})
+
+test('only the host picks the opening bid rule, and a new game keeps it', () => {
+  const { room, people: [ann, bob] } = makeRoom(['Ann', 'Bob'], 1)
+  assert.equal(roomView(room, bob).openingRule, 'winner')
+  assert.throws(() => setOpeningRule(room, bob, 'rotate'), /Only the host/)
+  assert.throws(() => setOpeningRule(room, ann, 'loudest'), /Unknown opening bid rule/)
+
+  setOpeningRule(room, ann, 'rotate')
+  startGame(room, ann)
+  assert.equal(room.game.openingRule, 'rotate')
+  assert.throws(() => setOpeningRule(room, ann, 'winner'), /before the game starts/)
+
+  room.game.stage = 'complete'
+  restartGame(room, ann)
+  assert.equal(room.game.openingRule, 'rotate')
 })
 
 test('leaving a started game hands the seat to the AI', () => {

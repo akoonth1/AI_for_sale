@@ -55,7 +55,7 @@ function makePayouts() {
 
 const fail = (error) => ({ error })
 
-export function createGame(playerCount, random = Math.random) {
+export function createGame(playerCount, random = Math.random, openingRule = 'winner') {
   if (!Number.isInteger(playerCount) || playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new Error(`Games need ${MIN_PLAYERS} to ${MAX_PLAYERS} players`)
   }
@@ -78,6 +78,7 @@ export function createGame(playerCount, random = Math.random) {
     round: 1,
     stage: 'buying',
     starter: 1 + Math.floor(random() * playerCount),
+    openingRule,
     auction: null,
     sale: null,
     results: null,
@@ -154,7 +155,14 @@ export function pass(game, seat) {
   return {}
 }
 
-// The last player still in pays their whole bid and takes the last item. They open the next round.
+function nextStarter(game, winner) {
+  const after = (seat) => (seat % game.playerCount) + 1
+  if (game.openingRule === 'afterWinner') return after(winner)
+  if (game.openingRule === 'rotate') return after(game.starter)
+  return winner
+}
+
+// The last player still in pays their whole bid and takes the last item.
 function resolveAuction(game) {
   const auction = game.auction
   const seat = auction.active[0]
@@ -165,7 +173,7 @@ function resolveAuction(game) {
   auction.status = 'resolved'
   auction.winner = seat
   auction.winningItem = item
-  game.starter = seat
+  game.starter = nextStarter(game, seat)
   record(game, { type: 'win', seat, item, amount: auction.bids[seat] })
 }
 

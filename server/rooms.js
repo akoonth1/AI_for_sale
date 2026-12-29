@@ -1,5 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { MAX_PLAYERS, MIN_PLAYERS, advance, createGame, gameView, pass, placeBid, playItem } from './engine.js'
+import { AI_STYLES } from './styles.js'
+import { OPENING_RULES } from './openingRules.js'
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const MAX_NAME_LENGTH = 20
@@ -24,9 +26,9 @@ function newMember(name) {
   return { token: randomUUID(), name, isBot: false, connected: false, socketId: null }
 }
 
-function newBot(room) {
+function newBot(room, style) {
   const number = room.members.filter((m) => m.isBot).length + 1
-  return { token: null, name: `AI ${number}`, isBot: true, connected: false, socketId: null }
+  return { token: null, name: `AI ${number}`, isBot: true, style, connected: false, socketId: null }
 }
 
 function check(result) {
@@ -39,7 +41,13 @@ export function getRoom(code) {
 }
 
 export function createRoom(name) {
-  const room = { code: newCode(), members: [newMember(cleanName(name))], game: null, lastActive: Date.now() }
+  const room = {
+    code: newCode(),
+    members: [newMember(cleanName(name))],
+    openingRule: 'winner',
+    game: null,
+    lastActive: Date.now(),
+  }
   rooms.set(room.code, room)
   return { room, member: room.members[0] }
 }
@@ -79,11 +87,12 @@ function requireHost(room, member) {
 }
 
 /** Adds a computer player to the lobby. Bots fill seats so a game can start with too few friends. */
-export function addBot(room, member) {
+export function addBot(room, member, style = 'normal') {
   requireHost(room, member)
   if (room.game) throw new Error('Add AI players before the game starts')
   if (room.members.length >= MAX_PLAYERS) throw new Error('That room is full')
-  room.members.push(newBot(room))
+  if (!AI_STYLES.some((entry) => entry.id === style)) throw new Error('Unknown AI style')
+  room.members.push(newBot(room, style))
 }
 
 export function removeBot(room, member) {
@@ -104,18 +113,25 @@ export function takeOver(room, member, seat) {
   target.isBot = true
 }
 
+export function setOpeningRule(room, member, rule) {
+  requireHost(room, member)
+  if (room.game) throw new Error('Choose the opening bid rule before the game starts')
+  if (!OPENING_RULES.some((entry) => entry.id === rule)) throw new Error('Unknown opening bid rule')
+  room.openingRule = rule
+}
+
 export function startGame(room, member) {
   requireHost(room, member)
   if (room.game) throw new Error('A game is already running')
   if (room.members.length < MIN_PLAYERS) throw new Error(`Need at least ${MIN_PLAYERS} players to start`)
-  room.game = createGame(room.members.length)
+  room.game = createGame(room.members.length, Math.random, room.openingRule)
   room.lastActive = Date.now()
 }
 
 export function restartGame(room, member) {
   requireHost(room, member)
   if (room.game?.stage !== 'complete') throw new Error('The current game is not finished')
-  room.game = createGame(room.members.length)
+  room.game = createGame(room.members.length, Math.random, room.openingRule)
   room.lastActive = Date.now()
 }
 
@@ -161,10 +177,12 @@ export function roomView(room, member) {
     seat,
     hostSeat: hostSeat(room),
     isHost: seat === hostSeat(room),
+    openingRule: room.openingRule,
     members: room.members.map((m, index) => ({
       seat: index + 1,
       name: m.name,
       isBot: m.isBot,
+      style: m.isBot ? (m.style ?? 'normal') : null,
       connected: m.connected,
     })),
     game: room.game ? gameView(room.game, seat) : null,

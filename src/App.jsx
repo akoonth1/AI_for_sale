@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import './App.css'
 import { useRoom } from './useRoom.js'
+import { AI_STYLES } from '../server/styles.js'
+import { OPENING_RULES } from '../server/openingRules.js'
 
 const BID_STEP = 1000
 
 const dollars = (value) => `$${value.toLocaleString('en-US')}`
+
+const aiLabel = (style) =>
+  style && style !== 'normal' ? `AI · ${AI_STYLES.find((entry) => entry.id === style)?.label}` : 'AI'
 
 // Same rule as the server: you keep half your bid (rounded down) and pay the rest.
 function passCost(bid) {
@@ -35,6 +40,7 @@ function App() {
         leaveRoom={room.leaveRoom}
         addBot={room.addBot}
         removeBot={room.removeBot}
+        setOpeningRule={room.setOpeningRule}
       />
     )
   }
@@ -102,9 +108,12 @@ function Lobby({ connected, error, createRoom, joinRoom }) {
   )
 }
 
-function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot }) {
+function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot, setOpeningRule }) {
   const count = view.members.length
   const hasBots = view.members.some((member) => member.isBot)
+  const [style, setStyle] = useState('normal')
+  const chosenStyle = AI_STYLES.find((entry) => entry.id === style)
+  const openingRule = OPENING_RULES.find((entry) => entry.id === view.openingRule)
 
   return (
     <main className="screen">
@@ -117,22 +126,51 @@ function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot }) {
             {member.name}
             {member.seat === view.seat && ' (you)'}
             {member.seat === view.hostSeat && ' · host'}
-            {member.isBot && <span className="badge">AI</span>}
+            {member.isBot && <span className="badge">{aiLabel(member.style)}</span>}
             {!member.isBot && !member.connected && ' · offline'}
           </li>
         ))}
       </ol>
 
       {view.isHost && (
-        <div className="row">
-          <button type="button" className="secondary" disabled={count >= 6} onClick={addBot}>
-            Add AI player
-          </button>
-          <button type="button" className="secondary" disabled={!hasBots} onClick={removeBot}>
-            Remove AI player
-          </button>
-        </div>
+        <>
+          <div className="row">
+            <label className="row">
+              AI style
+              <select value={style} onChange={(event) => setStyle(event.target.value)}>
+                {AI_STYLES.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="secondary" disabled={count >= 6} onClick={() => addBot(style)}>
+              Add AI player
+            </button>
+            <button type="button" className="secondary" disabled={!hasBots} onClick={removeBot}>
+              Remove AI player
+            </button>
+          </div>
+          <p className="muted">{chosenStyle.description}</p>
+        </>
       )}
+
+      {view.isHost ? (
+        <label className="row">
+          Opening bid
+          <select value={view.openingRule} onChange={(event) => setOpeningRule(event.target.value)}>
+            {OPENING_RULES.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p>Opening bid: {openingRule.label}</p>
+      )}
+      <p className="muted">{openingRule.description}</p>
 
       {view.isHost ? (
         <button type="button" disabled={count < 3} onClick={startGame}>
@@ -186,7 +224,15 @@ function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver 
       </section>
 
       {game.stage === 'buying' && game.auction && (
-        <AuctionPanel auction={game.auction} me={me} seat={seat} nameOf={nameOf} bid={bid} pass={pass} />
+        <AuctionPanel
+          auction={game.auction}
+          nextStarter={game.itemsLeft > 0 ? game.starter : null}
+          me={me}
+          seat={seat}
+          nameOf={nameOf}
+          bid={bid}
+          pass={pass}
+        />
       )}
 
       {game.stage === 'selling' && game.sale && (
@@ -259,6 +305,7 @@ function PlayerRow({ player, view, nameOf, takeOver }) {
   const auction = game.auction
   const connected = members[player.seat - 1]?.connected
   const isBot = members[player.seat - 1]?.isBot
+  const style = members[player.seat - 1]?.style
 
   let status = ''
   if (game.stage === 'buying' && auction) {
@@ -281,7 +328,7 @@ function PlayerRow({ player, view, nameOf, takeOver }) {
       <span className="player-name">
         {nameOf(player.seat)}
         {isMe && <span className="badge">You</span>}
-        {isBot && <span className="badge">AI</span>}
+        {isBot && <span className="badge">{aiLabel(style)}</span>}
         {!isBot && !connected && <span className="badge muted">offline</span>}
         {!isBot && !connected && view.isHost && game.stage !== 'complete' && (
           <button type="button" className="secondary small" onClick={() => takeOver(player.seat)}>
@@ -299,7 +346,7 @@ function PlayerRow({ player, view, nameOf, takeOver }) {
   )
 }
 
-function AuctionPanel({ auction, me, seat, nameOf, bid, pass }) {
+function AuctionPanel({ auction, nextStarter, me, seat, nameOf, bid, pass }) {
   const [raise, setRaise] = useState(auction.minBid)
   const minBid = auction.minBid
   const amount = Math.max(raise, minBid)
@@ -318,6 +365,7 @@ function AuctionPanel({ auction, me, seat, nameOf, bid, pass }) {
           {nameOf(auction.winner)} took {auction.winningItem.name} for {dollars(auction.bids[auction.winner])}.
           The next round starts shortly…
         </p>
+        {nextStarter && <p className="muted">{nameOf(nextStarter)} bids first next round.</p>}
       </section>
     )
   }
