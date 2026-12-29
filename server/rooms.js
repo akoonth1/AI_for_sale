@@ -1,0 +1,195 @@
+import { randomInt, randomUUID } from 'node:crypto'
+import { MAX_PLAYERS, MIN_PLAYERS, advance, createGame, gameView, pass, placeBid, playItem } from './engine.js'
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const MAX_NAME_LENGTH = 20
+
+const rooms = new Map()
+
+function newCode() {
+  let code
+  do {
+    code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('')
+  } while (rooms.has(code))
+  return code
+}
+
+function cleanName(name) {
+  const trimmed = String(name ?? '').trim().slice(0, MAX_NAME_LENGTH)
+  if (!trimmed) throw new Error('Enter a name first')
+  return trimmed
+}
+
+function newMember(name) {
+  return { token: randomUUID(), name, isBot: false, connected: false, socketId: null }
+}
+
+function newBot(room) {
+  const number = room.members.filter((m) => m.isBot).length + 1
+  return { token: null, name: `AI ${number}`, isBot: true, connected: false, socketId: null }
+}
+
+function check(result) {
+  if (result?.error) throw new Error(result.error)
+  return result
+}
+
+export function getRoom(code) {
+  return rooms.get(String(code ?? '').toUpperCase()) ?? null
+}
+
+export function createRoom(name) {
+  const room = { code: newCode(), members: [newMember(cleanName(name))], game: null, lastActive: Date.now() }
+  rooms.set(room.code, room)
+  return { room, member: room.members[0] }
+}
+
+export function joinRoom({ code, name, token }) {
+  const room = getRoom(code)
+  if (!room) throw new Error('No room with that code')
+
+  const existing = token && room.members.find((m) => m.token === token)
+  if (existing) {
+    existing.isBot = false
+    return { room, member: existing }
+  }
+
+  if (room.game) throw new Error('That game has already started')
+  if (room.members.length >= MAX_PLAYERS) throw new Error('That room is full')
+
+  const member = newMember(cleanName(name))
+  room.members.push(member)
+  room.lastActive = Date.now()
+  return { room, member }
+}
+
+export function seatOf(room, member) {
+  return room.members.indexOf(member) + 1
+}
+
+// The first connected person hosts, so the role is never stuck on an AI or someone who has dropped.
+function hostSeat(room) {
+  const people = room.members.filter((m) => !m.isBot)
+  const host = people.find((m) => m.connected) ?? people[0]
+  return room.members.indexOf(host) + 1
+}
+
+function requireHost(room, member) {
+  if (seatOf(room, member) !== hostSeat(room)) throw new Error('Only the host can do that')
+}
+
+/** Adds a computer player to the lobby. Bots fill seats so a game can start with too few friends. */
+export function addBot(room, member) {
+  requireHost(room, member)
+  if (room.game) throw new Error('Add AI players before the game starts')
+  if (room.members.length >= MAX_PLAYERS) throw new Error('That room is full')
+  room.members.push(newBot(room))
+}
+
+export function removeBot(room, member) {
+  requireHost(room, member)
+  if (room.game) throw new Error('Remove AI players before the game starts')
+  const lastBot = [...room.members].reverse().find((m) => m.isBot)
+  if (!lastBot) throw new Error('There are no AI players to remove')
+  room.members.splice(room.members.indexOf(lastBot), 1)
+}
+
+/** Lets the host hand a dropped player's seat to the AI. The player gets it back if they rejoin. */
+export function takeOver(room, member, seat) {
+  requireHost(room, member)
+  if (!room.game) throw new Error('The game has not started')
+  const target = room.members[seat - 1]
+  if (!target || target.isBot) throw new Error('There is no player to replace in that seat')
+  if (target.connected) throw new Error('That player is still connected')
+  target.isBot = true
+}
+
+export function startGame(room, member) {
+  requireHost(room, member)
+  if (room.game) throw new Error('A game is already running')
+  if (room.members.length < MIN_PLAYERS) throw new Error(`Need at least ${MIN_PLAYERS} players to start`)
+  room.game = createGame(room.members.length)
+  room.lastActive = Date.now()
+}
+
+export function restartGame(room, member) {
+  requireHost(room, member)
+  if (room.game?.stage !== 'complete') throw new Error('The current game is not finished')
+  room.game = createGame(room.members.length)
+  room.lastActive = Date.now()
+}
+
+function activeGame(room) {
+  if (room.game?.stage === 'complete' || !room.game) throw new Error('No game is running')
+  room.lastActive = Date.now()
+  return room.game
+}
+
+export function bid(room, member, amount) {
+  check(placeBid(activeGame(room), seatOf(room, member), Number(amount)))
+}
+
+export function passTurn(room, member) {
+  check(pass(activeGame(room), seatOf(room, member)))
+}
+
+export function sell(room, member, itemId) {
+  check(playItem(activeGame(room), seatOf(room, member), Number(itemId)))
+}
+
+export function roundFinished(room) {
+  const game = room.game
+  if (game?.stage === 'buying') return game.auction?.status === 'resolved'
+  if (game?.stage === 'selling') return game.sale?.status === 'resolved'
+  return false
+}
+
+/** Moves a finished round on to the next one. Returns false if the round is not finished. */
+export function settleRound(room) {
+  if (!roundFinished(room)) return false
+  advance(room.game)
+  return true
+}
+
+export function roomView(room, member) {
+  const seat = seatOf(room, member)
+  const status = !room.game ? 'lobby' : room.game.stage === 'complete' ? 'complete' : 'playing'
+
+  return {
+    code: room.code,
+    status,
+    seat,
+    hostSeat: hostSeat(room),
+    isHost: seat === hostSeat(room),
+    members: room.members.map((m, index) => ({
+      seat: index + 1,
+      name: m.name,
+      isBot: m.isBot,
+      connected: m.connected,
+    })),
+    game: room.game ? gameView(room.game, seat) : null,
+  }
+}
+
+/** Removes rooms where nobody has been connected for a while. */
+export function sweepRooms(maxIdleMs) {
+  const now = Date.now()
+  for (const [code, room] of rooms) {
+    const anyoneHere = room.members.some((m) => m.connected)
+    if (!anyoneHere && now - room.lastActive > maxIdleMs) rooms.delete(code)
+  }
+}
+
+/** Leaving the lobby frees the seat. Leaving a started game hands the seat to the AI for good. */
+export function leaveRoom(room, member) {
+  if (room.game) {
+    Object.assign(member, { isBot: true, token: null, connected: false, socketId: null })
+  } else {
+    room.members.splice(room.members.indexOf(member), 1)
+  }
+
+  if (room.members.every((m) => m.isBot)) {
+    room.game = null
+    rooms.delete(room.code)
+  }
+}

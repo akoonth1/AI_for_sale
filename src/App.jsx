@@ -1,0 +1,479 @@
+import { useState } from 'react'
+import './App.css'
+import { useRoom } from './useRoom.js'
+
+const BID_STEP = 1000
+
+const dollars = (value) => `$${value.toLocaleString('en-US')}`
+
+// Same rule as the server: you keep half your bid (rounded down) and pay the rest.
+function passCost(bid) {
+  const bills = bid / BID_STEP
+  return (bills - Math.floor(bills / 2)) * BID_STEP
+}
+
+function App() {
+  const room = useRoom()
+
+  if (!room.view) {
+    return (
+      <Lobby
+        connected={room.connected}
+        error={room.error}
+        createRoom={room.createRoom}
+        joinRoom={room.joinRoom}
+      />
+    )
+  }
+
+  if (room.view.status === 'lobby') {
+    return (
+      <Waiting
+        view={room.view}
+        error={room.error}
+        startGame={room.startGame}
+        leaveRoom={room.leaveRoom}
+        addBot={room.addBot}
+        removeBot={room.removeBot}
+      />
+    )
+  }
+
+  return (
+    <Table
+      key={room.view.game.round}
+      view={room.view}
+      error={room.error}
+      bid={room.bid}
+      pass={room.pass}
+      sell={room.sell}
+      restartGame={room.restartGame}
+      leaveRoom={room.leaveRoom}
+      takeOver={room.takeOver}
+    />
+  )
+}
+
+function Lobby({ connected, error, createRoom, joinRoom }) {
+  const [name, setName] = useState('')
+  const [code, setCode] = useState('')
+  const hasName = name.trim().length > 0
+
+  return (
+    <main className="screen">
+      <h1>Auction</h1>
+      <p className="muted">
+        The For Sale rules with items instead of houses. Bid on items, sell them for payouts, and
+        richest wins. For 3 to 6 players.
+      </p>
+
+      <label className="field">
+        Your name
+        <input value={name} maxLength={20} onChange={(event) => setName(event.target.value)} />
+      </label>
+
+      <button type="button" disabled={!connected || !hasName} onClick={() => createRoom(name)}>
+        Create a room
+      </button>
+
+      <hr />
+
+      <label className="field">
+        Room code
+        <input
+          value={code}
+          maxLength={4}
+          className="code-input"
+          onChange={(event) => setCode(event.target.value.toUpperCase())}
+        />
+      </label>
+
+      <button
+        type="button"
+        disabled={!connected || !hasName || code.length !== 4}
+        onClick={() => joinRoom(code, name)}
+      >
+        Join room
+      </button>
+
+      {!connected && <p className="muted">Connecting to the server…</p>}
+      {error && <p className="error">{error}</p>}
+    </main>
+  )
+}
+
+function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot }) {
+  const count = view.members.length
+  const hasBots = view.members.some((member) => member.isBot)
+
+  return (
+    <main className="screen">
+      <h1>Room {view.code}</h1>
+      <p>Share this code with your friends. Games need 3 to 6 players.</p>
+
+      <ol className="member-list">
+        {view.members.map((member) => (
+          <li key={member.seat}>
+            {member.name}
+            {member.seat === view.seat && ' (you)'}
+            {member.seat === view.hostSeat && ' · host'}
+            {member.isBot && <span className="badge">AI</span>}
+            {!member.isBot && !member.connected && ' · offline'}
+          </li>
+        ))}
+      </ol>
+
+      {view.isHost && (
+        <div className="row">
+          <button type="button" className="secondary" disabled={count >= 6} onClick={addBot}>
+            Add AI player
+          </button>
+          <button type="button" className="secondary" disabled={!hasBots} onClick={removeBot}>
+            Remove AI player
+          </button>
+        </div>
+      )}
+
+      {view.isHost ? (
+        <button type="button" disabled={count < 3} onClick={startGame}>
+          Start game ({count} {count === 1 ? 'player' : 'players'})
+        </button>
+      ) : (
+        <p className="muted">Waiting for the host to start the game…</p>
+      )}
+
+      <button type="button" className="secondary" onClick={leaveRoom}>
+        Leave room
+      </button>
+
+      {error && <p className="error">{error}</p>}
+    </main>
+  )
+}
+
+function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver }) {
+  const { game, seat, members } = view
+  const me = game.players[seat - 1]
+  const nameOf = (playerSeat) => members[playerSeat - 1]?.name ?? `Player ${playerSeat}`
+  const stageLabel = { buying: 'Buying items', selling: 'Selling items', complete: 'Game over' }[game.stage]
+
+  function confirmLeave() {
+    if (game.stage === 'complete' || window.confirm('Leave the game? An AI player takes over your seat for good.')) {
+      leaveRoom()
+    }
+  }
+
+  return (
+    <main className="table">
+      <header className="table-header">
+        <span>
+          <strong>Room {view.code}</strong> · Round {game.round} · {stageLabel}
+        </span>
+        <span>
+          You are {nameOf(seat)} (Player {seat})
+        </span>
+        <button type="button" className="secondary" onClick={confirmLeave}>
+          Leave game
+        </button>
+      </header>
+
+      <section className="players">
+        {game.players.map((player) => (
+          <PlayerRow key={player.seat} player={player} view={view} nameOf={nameOf} takeOver={takeOver} />
+        ))}
+      </section>
+
+      {game.stage === 'buying' && game.auction && (
+        <AuctionPanel auction={game.auction} me={me} seat={seat} nameOf={nameOf} bid={bid} pass={pass} />
+      )}
+
+      {game.stage === 'selling' && game.sale && (
+        <SalePanel sale={game.sale} me={me} seat={seat} game={game} nameOf={nameOf} sell={sell} />
+      )}
+
+      {game.stage === 'complete' && (
+        <Standings results={game.results} isHost={view.isHost} nameOf={nameOf} restartGame={restartGame} />
+      )}
+
+      {game.log.length > 0 && <MoveLog log={game.log} nameOf={nameOf} />}
+
+      <section className="panel">
+        <h2>Your hand</h2>
+        <div className="cards">
+          {me.items.length === 0 && <span className="muted">No items yet.</span>}
+          {[...me.items].sort((a, b) => a.value - b.value).map((item) => (
+            <ItemCard key={item.id} item={item} />
+          ))}
+        </div>
+        <h2>Your payouts</h2>
+        <div className="cards">
+          {me.payouts.length === 0 && <span className="muted">None yet. Payouts are kept face down.</span>}
+          {me.payouts.map((payout) => (
+            <PayoutCard key={payout.id} payout={payout} />
+          ))}
+        </div>
+      </section>
+
+      {error && <p className="error">{error}</p>}
+    </main>
+  )
+}
+
+function PlayerRow({ player, view, nameOf, takeOver }) {
+  const { game, seat, members } = view
+  const isMe = player.seat === seat
+  const auction = game.auction
+  const connected = members[player.seat - 1]?.connected
+  const isBot = members[player.seat - 1]?.isBot
+
+  let status = ''
+  if (game.stage === 'buying' && auction) {
+    if (auction.status === 'resolved') {
+      status = auction.winner === player.seat ? 'Won the last item' : 'Out this round'
+    } else if (auction.turnSeat === player.seat) {
+      status = 'Deciding…'
+    } else if (!auction.active.includes(player.seat)) {
+      status = 'Passed'
+    } else {
+      status = auction.bids[player.seat] > 0 ? `Bid ${dollars(auction.bids[player.seat])}` : 'In'
+    }
+  }
+  if (game.stage === 'selling' && game.sale) {
+    status = game.sale.submitted.includes(player.seat) ? 'Item chosen' : 'Choosing…'
+  }
+
+  return (
+    <div className={`player-row ${isMe ? 'is-me' : ''}`}>
+      <span className="player-name">
+        {nameOf(player.seat)}
+        {isMe && <span className="badge">You</span>}
+        {isBot && <span className="badge">AI</span>}
+        {!isBot && !connected && <span className="badge muted">offline</span>}
+        {!isBot && !connected && view.isHost && game.stage !== 'complete' && (
+          <button type="button" className="secondary small" onClick={() => takeOver(player.seat)}>
+            Let AI play
+          </button>
+        )}
+      </span>
+      <span>{isMe ? `Coins ${dollars(player.coins)}` : 'Coins hidden'}</span>
+      <span>
+        {player.itemCount} {player.itemCount === 1 ? 'item' : 'items'} · {player.payoutCount}{' '}
+        {player.payoutCount === 1 ? 'payout' : 'payouts'}
+      </span>
+      <span className="muted">{status}</span>
+    </div>
+  )
+}
+
+function AuctionPanel({ auction, me, seat, nameOf, bid, pass }) {
+  const [raise, setRaise] = useState(auction.minBid)
+  const minBid = auction.minBid
+  const amount = Math.max(raise, minBid)
+  const myTurn = auction.turnSeat === seat
+  const stillIn = auction.active.includes(seat)
+  const lowest = auction.table[0]
+
+  if (auction.status === 'resolved') {
+    return (
+      <section className="panel">
+        <h2>Item won</h2>
+        <div className="cards">
+          <ItemCard item={auction.winningItem} />
+        </div>
+        <p>
+          {nameOf(auction.winner)} took {auction.winningItem.name} for {dollars(auction.bids[auction.winner])}.
+          The next round starts shortly…
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <section className="panel">
+      <h2>Auction</h2>
+      <div className="cards">
+        {auction.table.map((item) => (
+          <ItemCard key={item.id} item={item} />
+        ))}
+      </div>
+      <p>
+        {auction.high
+          ? `High bid: ${dollars(auction.highAmount)} by ${nameOf(auction.high)}`
+          : 'No bids yet.'}
+      </p>
+
+      {!stillIn && <p className="muted">You passed this round.</p>}
+      {stillIn && !myTurn && <p className="muted">Waiting for {nameOf(auction.turnSeat)}…</p>}
+
+      {stillIn && myTurn && (
+        <div className="controls">
+          <div className="row">
+            <button type="button" disabled={amount <= minBid} onClick={() => setRaise(amount - BID_STEP)}>
+              −
+            </button>
+            <strong className="amount">{dollars(amount)}</strong>
+            <button
+              type="button"
+              disabled={amount + BID_STEP > me.coins}
+              onClick={() => setRaise(amount + BID_STEP)}
+            >
+              +
+            </button>
+            <button type="button" disabled={amount > me.coins} onClick={() => bid(amount)}>
+              Bid {dollars(amount)}
+            </button>
+          </div>
+          {me.coins < minBid && <p className="muted">You cannot outbid this. You must pass.</p>}
+          <button type="button" className="secondary" onClick={pass}>
+            Pass: pay {dollars(passCost(auction.bids[seat]))} and take {lowest.name}
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function SalePanel({ sale, me, seat, game, nameOf, sell }) {
+  const [chosen, setChosen] = useState(null)
+  const locked = sale.submitted.includes(seat)
+  const waitingFor = game.players
+    .map((player) => player.seat)
+    .filter((playerSeat) => !sale.submitted.includes(playerSeat))
+  const hand = [...me.items].sort((a, b) => a.value - b.value)
+  const chosenItem = hand.find((item) => item.id === chosen)
+
+  return (
+    <section className="panel">
+      <h2>Payouts on the table</h2>
+      <div className="cards">
+        {sale.table.map((payout) => (
+          <PayoutCard key={payout.id} payout={payout} />
+        ))}
+      </div>
+
+      {sale.status === 'resolved' && sale.results && (
+        <>
+          <h2>Round result</h2>
+          <ul>
+            {sale.results.map((result) => (
+              <li key={result.seat}>
+                {nameOf(result.seat)} sold {result.item.name} ({dollars(result.item.value)}) for{' '}
+                {result.payout.value === 0 ? 'a void payout' : dollars(result.payout.value)}
+              </li>
+            ))}
+          </ul>
+          <p className="muted">The next sale round starts shortly…</p>
+        </>
+      )}
+
+      {sale.status === 'selecting' && locked && (
+        <p className="muted">
+          You have chosen an item. Waiting for {waitingFor.map(nameOf).join(', ')}…
+        </p>
+      )}
+
+      {sale.status === 'selecting' && !locked && (
+        <>
+          <p>Choose one item to sell. Everyone reveals at once.</p>
+          <div className="cards">
+            {hand.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`card ${chosen === item.id ? 'selected' : ''}`}
+                onClick={() => setChosen(item.id)}
+              >
+                <span className="card-name">{item.name}</span>
+                <span className="card-value">{dollars(item.value)}</span>
+              </button>
+            ))}
+          </div>
+          <div className="row">
+            <button type="button" disabled={!chosenItem} onClick={() => sell(chosenItem.id)}>
+              {chosenItem ? `Sell ${chosenItem.name}` : 'Choose an item'}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function Standings({ results, isHost, nameOf, restartGame }) {
+  const winnerNames = results.winners.map(nameOf).join(' and ')
+
+  return (
+    <section className="panel">
+      <h2>{results.winners.length === 1 ? `${winnerNames} wins!` : `Shared victory: ${winnerNames}`}</h2>
+      <table className="standings">
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>Coins left</th>
+            <th>Payouts</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {results.standings.map((entry) => (
+            <tr key={entry.seat}>
+              <td>{nameOf(entry.seat)}</td>
+              <td>{dollars(entry.coins)}</td>
+              <td>{dollars(entry.checks)}</td>
+              <td>{dollars(entry.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {isHost ? (
+        <button type="button" onClick={restartGame}>
+          Play again
+        </button>
+      ) : (
+        <p className="muted">Waiting for the host to start another game.</p>
+      )}
+    </section>
+  )
+}
+
+function describeMove({ type, item, amount }) {
+  if (type === 'bid') return `bid ${dollars(amount)}`
+  if (type === 'pass') return `passed, paid ${dollars(amount)} and took ${item.name}`
+  if (type === 'win') return `won ${item.name} for ${dollars(amount)}`
+  return `sold ${item.name} for ${amount === 0 ? 'a void payout' : dollars(amount)}`
+}
+
+function MoveLog({ log, nameOf }) {
+  return (
+    <section className="panel">
+      <h2>Recent moves</h2>
+      <ul className="move-log">
+        {[...log].reverse().map((move) => (
+          <li key={move.id}>
+            {nameOf(move.seat)} {describeMove(move)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function ItemCard({ item }) {
+  return (
+    <div className="card">
+      <span className="card-name">{item.name}</span>
+      <span className="card-value">{dollars(item.value)}</span>
+    </div>
+  )
+}
+
+function PayoutCard({ payout }) {
+  return (
+    <div className="card payout">
+      <span className="card-name">Payout</span>
+      <span className="card-value">{payout.value === 0 ? 'Void' : dollars(payout.value)}</span>
+    </div>
+  )
+}
+
+export default App
