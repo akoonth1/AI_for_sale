@@ -1,22 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import { useRoom } from './useRoom.js'
+import { beforeReveal } from './beforeReveal.js'
 import { AI_STYLES } from '../server/styles.js'
 import { OPENING_RULES } from '../server/openingRules.js'
+import { BID_STEP, passCost } from '../server/bids.js'
 import itemPlaceholder from './assets/item-placeholder.svg'
 
-const BID_STEP = 1000
+// How long the card flip takes (see .flip in App.css).
+const FLIP_MS = 600
 
 const dollars = (value) => `$${value.toLocaleString('en-US')}`
 
 const aiLabel = (style) =>
   style && style !== 'normal' ? `AI · ${AI_STYLES.find((entry) => entry.id === style)?.label}` : 'AI'
-
-// Same rule as the server: you keep half your bid (rounded down) and pay the rest.
-function passCost(bid) {
-  const bills = bid / BID_STEP
-  return (bills - Math.floor(bills / 2)) * BID_STEP
-}
 
 function App() {
   const room = useRoom()
@@ -114,7 +111,8 @@ function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot, setOpen
   const hasBots = view.members.some((member) => member.isBot)
   const [style, setStyle] = useState('normal')
   const chosenStyle = AI_STYLES.find((entry) => entry.id === style)
-  const openingRule = OPENING_RULES.find((entry) => entry.id === view.openingRule)
+  // The fallback covers a server that is older than this page and sends no rule.
+  const openingRule = OPENING_RULES.find((entry) => entry.id === view.openingRule) ?? OPENING_RULES[0]
 
   return (
     <main className="screen">
@@ -160,7 +158,7 @@ function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot, setOpen
       {view.isHost ? (
         <label className="row">
           Opening bid
-          <select value={view.openingRule} onChange={(event) => setOpeningRule(event.target.value)}>
+          <select value={openingRule.id}onChange={(event) => setOpeningRule(event.target.value)}>
             {OPENING_RULES.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.label}
@@ -191,10 +189,21 @@ function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot, setOpen
 }
 
 function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver }) {
-  const { game, seat, members } = view
+  const { seat, members } = view
+  const revealed = view.game.sale?.status === 'resolved'
+  // With reduced motion there is no flip to wait for.
+  const [flipped, setFlipped] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const flipping = revealed && !flipped
+  const game = flipping ? beforeReveal(view.game, seat) : view.game
   const me = game.players[seat - 1]
   const nameOf = (playerSeat) => members[playerSeat - 1]?.name ?? `Player ${playerSeat}`
   const stageLabel = { buying: 'Buying items', selling: 'Selling items', complete: 'Game over' }[game.stage]
+
+  useEffect(() => {
+    if (!revealed) return undefined
+    const timer = setTimeout(() => setFlipped(true), FLIP_MS)
+    return () => clearTimeout(timer)
+  }, [revealed])
 
   function confirmLeave() {
     if (game.stage === 'complete' || window.confirm('Leave the game? An AI player takes over your seat for good.')) {
@@ -220,7 +229,7 @@ function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver 
 
       <section className="players">
         {game.players.map((player) => (
-          <PlayerRow key={player.seat} player={player} view={view} nameOf={nameOf} takeOver={takeOver} />
+          <PlayerRow key={player.seat} player={player} view={{ ...view, game }} nameOf={nameOf} takeOver={takeOver} />
         ))}
       </section>
 
@@ -237,14 +246,14 @@ function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver 
       )}
 
       {game.stage === 'selling' && game.sale && (
-        <SalePanel sale={game.sale} me={me} seat={seat} game={game} nameOf={nameOf} sell={sell} />
+        <SalePanel sale={game.sale} flipping={flipping} me={me} seat={seat} game={game} nameOf={nameOf} sell={sell} />
       )}
 
       {game.stage === 'complete' && (
         <Standings results={game.results} isHost={view.isHost} nameOf={nameOf} restartGame={restartGame} />
       )}
 
-      {game.stage !== 'buying' && <ItemBoard sold={game.sold} nameOf={nameOf} />}
+      {game.stage !== 'buying' && <ItemBoard sold={game.sold ?? {}} nameOf={nameOf} />}
 
       {game.log.length > 0 && <MoveLog log={game.log} nameOf={nameOf} />}
 
@@ -416,7 +425,7 @@ function AuctionPanel({ auction, nextStarter, me, seat, nameOf, bid, pass }) {
   )
 }
 
-function SalePanel({ sale, me, seat, game, nameOf, sell }) {
+function SalePanel({ sale, flipping, me, seat, game, nameOf, sell }) {
   const [chosen, setChosen] = useState(null)
   const locked = sale.submitted.includes(seat)
   const waitingFor = game.players
@@ -437,7 +446,13 @@ function SalePanel({ sale, me, seat, game, nameOf, sell }) {
       <h2>{sale.status === 'resolved' ? 'Cards revealed' : 'Cards played'}</h2>
       <div className="cards">
         {game.players.map((player) => (
-          <PlayedCard key={player.seat} sale={sale} name={nameOf(player.seat)} seat={player.seat} />
+          <PlayedCard
+            key={player.seat}
+            sale={sale}
+            flipping={flipping}
+            name={nameOf(player.seat)}
+            seat={player.seat}
+          />
         ))}
       </div>
       {sale.status === 'resolved' && <p className="muted">The game continues in a few seconds…</p>}
@@ -475,7 +490,7 @@ function SalePanel({ sale, me, seat, game, nameOf, sell }) {
 }
 
 // One player's card for this sale: empty until chosen, face down until everyone has chosen.
-function PlayedCard({ sale, name, seat }) {
+function PlayedCard({ sale, flipping, name, seat }) {
   const result = sale.results?.find((entry) => entry.seat === seat)
 
   let card = <div className="card slot">Choosing…</div>
@@ -485,7 +500,7 @@ function PlayedCard({ sale, name, seat }) {
         <div className="card item face">
           <ItemFace item={result.item} />
         </div>
-        <div className="card back">?</div>
+        <div className="card back" aria-hidden="true">?</div>
       </div>
     )
   } else if (sale.submitted.includes(seat)) {
@@ -497,7 +512,9 @@ function PlayedCard({ sale, name, seat }) {
       <strong className={`player-tag seat-${seat}`}>{name}</strong>
       {card}
       {result && (
-        <span>{result.payout.value === 0 ? 'Void payout' : `Gets ${dollars(result.payout.value)}`}</span>
+        <span className={flipping ? 'held' : undefined}>
+          {result.payout.value === 0 ? 'Void payout' : `Gets ${dollars(result.payout.value)}`}
+        </span>
       )}
     </div>
   )

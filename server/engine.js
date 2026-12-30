@@ -1,9 +1,11 @@
 // Rules for the auction game. Same rules as For Sale, with items instead of houses.
 // Money is in dollars. One bid "coin" is $1,000.
 
+import { BID_STEP, passCost } from './bids.js'
+
+export { BID_STEP }
 export const MIN_PLAYERS = 3
 export const MAX_PLAYERS = 6
-export const BID_STEP = 1000
 
 const ITEM_COUNT = 30
 const COINS_PER_PLAYER = { 3: 28, 4: 21, 5: 16, 6: 14 }
@@ -31,7 +33,7 @@ export function shuffle(list, random = Math.random) {
   return deck
 }
 
-function makeItems() {
+export function makeItems() {
   return Array.from({ length: ITEM_COUNT }, (_, i) => ({
     id: i + 1,
     name: `Item ${i + 1}`,
@@ -40,7 +42,7 @@ function makeItems() {
 }
 
 // Payout cards: two void cards worth nothing, plus $2,000 to $15,000 with two copies of each.
-function makePayouts() {
+export function makePayouts() {
   const payouts = [
     { id: 'void-1', name: 'Void', value: 0 },
     { id: 'void-2', name: 'Void', value: 0 },
@@ -133,18 +135,17 @@ export function placeBid(game, seat, amount) {
   return {}
 }
 
-// Passing takes the lowest item on the table. You keep half your bid (rounded down) and pay the rest.
+// Passing takes the lowest item on the table, at the cost in bids.js.
 export function pass(game, seat) {
   const turnError = checkTurn(game, seat)
   if (turnError) return turnError
 
   const auction = game.auction
-  const bills = auction.bids[seat] / BID_STEP
-  const kept = Math.floor(bills / 2)
+  const cost = passCost(auction.bids[seat])
   const item = auction.table.shift()
   game.players[seat - 1].items.push(item)
-  record(game, { type: 'pass', seat, item, amount: (bills - kept) * BID_STEP })
-  game.players[seat - 1].coins -= (bills - kept) * BID_STEP
+  record(game, { type: 'pass', seat, item, amount: cost })
+  game.players[seat - 1].coins -= cost
 
   auction.active.splice(auction.turn, 1)
   if (auction.active.length === 1) {

@@ -252,6 +252,11 @@ button.card.selected {
   font-size: 0.85rem;
 }
 
+/* Keeps its space while the card above is still flipping. */
+.held {
+  visibility: hidden;
+}
+
 .player-tag {
   max-width: 100%;
   overflow: hidden;

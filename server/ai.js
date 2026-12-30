@@ -1,18 +1,17 @@
 // Computer players. They use the same rules as people and only look at what a person could have seen.
-import { BID_STEP } from './engine.js'
+import { passCost } from './bids.js'
+import { BID_STEP, makeItems, makePayouts } from './engine.js'
 
 // A normal bot will pay up to about this share of the best item on the table, with some random variation.
 const WILLINGNESS = 0.6
 const TOP_PAYOUT = 15000
 const SAMPLES = 400
-const ALL_ITEMS = Array.from({ length: 30 }, (_, i) => (i + 1) * BID_STEP)
-const ALL_PAYOUTS = [0, 0, ...Array.from({ length: 28 }, (_, i) => (2 + Math.floor(i / 2)) * BID_STEP)]
+const ALL_ITEMS = makeItems().map((item) => item.value)
+const ALL_PAYOUTS = makePayouts().map((payout) => payout.value)
 
 // ---- Buying: each style answers "what is the most I will bid right now?" ----
 
 const tableRange = ({ auction }) => ({ low: auction.table[0].value, best: auction.table.at(-1).value })
-
-const passCost = (bid) => Math.ceil(bid / BID_STEP / 2) * BID_STEP
 
 function normalCap(game, seat, random) {
   return tableRange(game).best * WILLINGNESS * (0.8 + 0.4 * random())
@@ -139,15 +138,30 @@ function easyItem(game, hand, random) {
   return hand[Math.floor(random() * hand.length)]
 }
 
-// Imagines what the others might play, and spends a card where it does better than usual.
+// Payout cards not yet shown. Those already won were all seen when they were handed out.
+function unseenPayouts(game) {
+  const left = [...ALL_PAYOUTS]
+  const seen = [...game.players.flatMap((player) => player.payouts), ...game.sale.table]
+  for (const payout of seen) {
+    const index = left.indexOf(payout.value)
+    if (index >= 0) left.splice(index, 1)
+  }
+  return left
+}
+
+// Imagines what the others might play, and spends a card where it does better than in a later round.
 function hardItem(game, hand, random) {
+  // With one card there is no choice, and there may be no later payouts to compare against.
+  if (hand.length === 1) return hand[0]
+
   const table = payoutsOnTable(game)
   const unseen = unseenItems(game, hand)
+  const future = unseenPayouts(game)
   const scores = hand.map(() => 0)
 
   for (let sample = 0; sample < SAMPLES; sample += 1) {
     const others = draw(unseen, Math.min(game.playerCount - 1, unseen.length), random)
-    const usual = draw(ALL_PAYOUTS, game.playerCount, random).sort((a, b) => b - a)
+    const usual = draw(future, game.playerCount, random).sort((a, b) => b - a)
     hand.forEach((item, index) => {
       const rank = others.filter((value) => value > item.value).length
       scores[index] += table[rank] - usual[rank]
@@ -177,13 +191,7 @@ function counterItem(game, hand, random) {
   const best = hand.at(-1)
   if (unseenItems(game, hand).some((value) => value > best.value)) return normalItem(game, hand, random)
 
-  // Payouts already won were all shown when they were handed out.
-  const future = [...ALL_PAYOUTS]
-  const seen = [...game.players.flatMap((player) => player.payouts), ...game.sale.table]
-  for (const payout of seen) {
-    const index = future.indexOf(payout.value)
-    if (index >= 0) future.splice(index, 1)
-  }
+  const future = unseenPayouts(game)
   const top = payoutsOnTable(game)[0]
   const better = future.filter((value) => value > top).length
   if (hand.length === 1 || better <= future.length * 0.15) return best

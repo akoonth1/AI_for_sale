@@ -72,32 +72,28 @@ function broadcast(room) {
   }
 }
 
-// Finds the computer player whose move is due, if any.
-function botTurn(room) {
+// Finds the seat of the computer player whose move is due, if any, without working out the move.
+function dueBotSeat(room) {
   const game = room.game
   if (!game || game.stage === 'complete') return null
 
   if (game.stage === 'buying' && game.auction?.status === 'bidding') {
     const seat = game.auction.active[game.auction.turn]
-    const member = room.members[seat - 1]
-    const action = member?.isBot ? chooseAction(game, seat, Math.random, member.style) : null
-    return action ? { member, action } : null
+    return room.members[seat - 1]?.isBot ? seat : null
   }
 
   if (game.stage === 'selling' && game.sale?.status === 'selecting') {
-    for (const [index, member] of room.members.entries()) {
-      const seat = index + 1
-      if (!member.isBot || game.sale.submitted.includes(seat)) continue
-      const action = chooseAction(game, seat, Math.random, member.style)
-      if (action) return { member, action }
-    }
+    const index = room.members.findIndex(
+      (member, i) => member.isBot && !game.sale.submitted.includes(i + 1) && game.players[i].items.length > 0,
+    )
+    return index < 0 ? null : index + 1
   }
 
   return null
 }
 
 function scheduleBots(room) {
-  if (room.botTimer || !botTurn(room)) return
+  if (room.botTimer || !dueBotSeat(room)) return
   room.botTimer = setTimeout(() => {
     room.botTimer = null
     playBotTurn(room)
@@ -105,10 +101,11 @@ function scheduleBots(room) {
 }
 
 function playBotTurn(room) {
-  const turn = botTurn(room)
-  if (!turn) return
+  const seat = dueBotSeat(room)
+  if (!seat) return
 
-  const { member, action } = turn
+  const member = room.members[seat - 1]
+  const action = chooseAction(room.game, seat, Math.random, member.style)
   try {
     if (action.type === 'bid') bid(room, member, action.amount)
     else if (action.type === 'sell') sell(room, member, action.itemId)

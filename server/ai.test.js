@@ -94,6 +94,14 @@ test('sacrificial style follows the examples in the strategy guide', () => {
   }
 })
 
+test('hard compares a sale only with payouts that can still come up', () => {
+  const game = saleOf([3, 29], [8, 2, 2, 0])
+  // Every payout of 9,000 or more has been won, so the 8,000 here is as high as they still go.
+  const gone = [9, 10, 11, 12, 13, 14, 15].flatMap((n) => [n, n])
+  game.players[1].payouts = gone.map((n) => ({ value: n * 1000 }))
+  assert.equal(chooseItem(game, 1, Math.random, 'hard').id, 29)
+})
+
 test('opportunist bids up for a big gap and passes early on a small one', () => {
   const wide = auctionOf(2, 7, 12, 29)
   wide.auction.highAmount = 5000

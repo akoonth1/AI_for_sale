@@ -77,7 +77,7 @@ test('the opening rule decides who bids first in the next round', () => {
       pass(game, third)
       assert.equal(game.auction.winner, first)
       advance(game)
-      return game.auction.turnSeat ?? game.auction.active[game.auction.turn]
+      return game.auction.active[game.auction.turn]
     })
   }
 
