@@ -23,6 +23,7 @@ import {
   takeOver,
 } from './rooms.js'
 import { chooseAction } from './ai.js'
+import { createLimiter, visitorAddress } from './limits.js'
 
 const PORT = Number(process.env.PORT) || 3001
 const DIST = fileURLToPath(new URL('../dist', import.meta.url))
@@ -30,6 +31,8 @@ const RESOLVE_PAUSE_MS = Number(process.env.RESOLVE_PAUSE_MS ?? 3000)
 const BOT_DELAY_MS = Number(process.env.BOT_DELAY_MS ?? 800)
 const ROOM_IDLE_MS = 6 * 60 * 60 * 1000
 const SWEEP_EVERY_MS = 10 * 60 * 1000
+const roomsCreated = createLimiter(20, 10 * 60 * 1000)
+const wrongCodes = createLimiter(20, 10 * 60 * 1000)
 
 const MIME_TYPES = {
   '.html': 'text/html',
@@ -50,7 +53,7 @@ function serveClient(req, res) {
     res.end('Bad request')
     return
   }
-  const isFile = requested.startsWith(DIST) && existsSync(requested) && statSync(requested).isFile()
+  const isFile = requested.startsWith(DIST + path.sep) &&existsSync(requested) && statSync(requested).isFile()
   const file = isFile ? requested : path.join(DIST, 'index.html')
 
   if (!existsSync(file)) {
@@ -132,12 +135,16 @@ function afterAction(room) {
 }
 
 io.on('connection', (socket) => {
+  const address = visitorAddress(socket.handshake)
+
   function reply(ack, action) {
+    // A client can send anything where the reply callback belongs.
+    const respond = typeof ack === 'function' ? ack : () => {}
     try {
       const result = action() ?? {}
-      ack?.({ ok: true, ...result })
+      respond({ ok: true, ...result })
     } catch (error) {
-      ack?.({ ok: false, error: error.message })
+      respond({ ok: false, error: error.message })
     }
   }
 
@@ -148,7 +155,20 @@ io.on('connection', (socket) => {
     return { room, member }
   }
 
+  // Marks this connection's seat, if it has one, as no longer occupied.
+  function release() {
+    const room = getRoom(socket.data.code)
+    const member = room?.members.find((m) => m.token === socket.data.token)
+    if (!room || !member || member.socketId !== socket.id) return
+
+    member.connected = false
+    member.socketId = null
+    broadcast(room)
+  }
+
   function attach(room, member) {
+    // One connection holds one seat, so it cannot keep many rooms alive.
+    release()
     socket.data.code = room.code
     socket.data.token = member.token
     member.socketId = socket.id
@@ -166,7 +186,9 @@ io.on('connection', (socket) => {
 
   socket.on('room:create', (payload, ack) => {
     reply(ack, () => {
+      roomsCreated.check(address)
       const { room, member } = createRoom(payload?.name)
+      roomsCreated.record(address)
       attach(room, member)
       return { code: room.code, token: member.token }
     })
@@ -174,6 +196,12 @@ io.on('connection', (socket) => {
 
   socket.on('room:join', (payload, ack) => {
     reply(ack, () => {
+      // Rejoining your own seat is never limited: a refused rejoin would lose the seat.
+      const rejoining = getRoom(payload?.code)?.members.some((m) => m.token && m.token === payload.token)
+      if (!rejoining) {
+        wrongCodes.check(address)
+        if (!getRoom(payload?.code)) wrongCodes.record(address)
+      }
       const { room, member } = joinRoom(payload ?? {})
       attach(room, member)
       return { code: room.code, token: member.token }
@@ -200,18 +228,14 @@ io.on('connection', (socket) => {
   socket.on('game:pass', (_payload, ack) => act(ack, passTurn))
   socket.on('game:sell', (payload, ack) => act(ack, (room, member) => sell(room, member, payload?.itemId)))
 
-  socket.on('disconnect', () => {
-    const room = getRoom(socket.data.code)
-    const member = room?.members.find((m) => m.token === socket.data.token)
-    if (!room || !member || member.socketId !== socket.id) return
-
-    member.connected = false
-    member.socketId = null
-    broadcast(room)
-  })
+  socket.on('disconnect', release)
 })
 
-setInterval(() => sweepRooms(ROOM_IDLE_MS), SWEEP_EVERY_MS)
+setInterval(() => {
+  sweepRooms(ROOM_IDLE_MS)
+  roomsCreated.sweep()
+  wrongCodes.sweep()
+}, SWEEP_EVERY_MS)
 
 httpServer.listen(PORT, () => {
   console.log(`Auction server running on http://localhost:${PORT}`)

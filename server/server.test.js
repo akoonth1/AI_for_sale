@@ -12,8 +12,8 @@ const serverPath = fileURLToPath(new URL('./index.js', import.meta.url))
 let server
 const sockets = []
 
-function connect() {
-  const socket = io(SERVER_URL, { forceNew: true, reconnection: false })
+function connect(options = {}) {
+  const socket = io(SERVER_URL, { forceNew: true, reconnection: false, ...options })
   socket.latest = null
   socket.on('room:state', (view) => { socket.latest = view })
   sockets.push(socket)
@@ -66,6 +66,48 @@ test('a malformed web address is refused without stopping the server', async () 
   assert.equal(await statusOf('/%'), 400)
   assert.equal(await statusOf('//'), 400)
   assert.notEqual(await statusOf('/'), 400)
+})
+
+test('a message without a proper reply callback does not stop the server', async () => {
+  const rude = await connect()
+  rude.emit('room:create', { name: 'x' }, 'not-a-function')
+  rude.emit('game:pass', {}, 5)
+  rude.emit('room:join', null, null)
+  assert.equal((await emit(rude, 'room:create', { name: 'still here' })).ok, true)
+})
+
+// A tunnel names each visitor in a header; this stands in for a separate visitor.
+function visitor(address) {
+  return connect({ extraHeaders: { 'cf-connecting-ip': address } })
+}
+
+test('guessing room codes is limited per visitor, but rejoining your own seat is not', async () => {
+  const guesser = await visitor('203.0.113.5')
+  const own = await emit(guesser, 'room:create', { name: 'Gus' })
+  for (let i = 0; i < 20; i += 1) {
+    assert.match((await emit(guesser, 'room:join', { code: 'ZZZZ', name: 'Gus' })).error, /No room/)
+  }
+  assert.match((await emit(guesser, 'room:join', { code: 'ZZZZ', name: 'Gus' })).error, /Too many/)
+
+  const again = await visitor('203.0.113.5')
+  assert.match((await emit(again, 'room:join', { code: own.code, name: 'Gus' })).error, /Too many/)
+  assert.equal((await emit(again, 'room:join', { code: own.code, token: own.token })).ok, true)
+
+  const someoneElse = await visitor('203.0.113.6')
+  assert.equal((await emit(someoneElse, 'room:join', { code: own.code, name: 'Hal' })).ok, true)
+})
+
+test('one visitor cannot create rooms without limit, or hold several seats at once', async () => {
+  const maker = await visitor('203.0.113.7')
+  const first = await emit(maker, 'room:create', { name: 'Ida' })
+  const friend = await visitor('203.0.113.8')
+  await emit(friend, 'room:join', { code: first.code, name: 'Jo' })
+
+  for (let i = 1; i < 20; i += 1) assert.equal((await emit(maker, 'room:create', { name: 'Ida' })).ok, true)
+  assert.match((await emit(maker, 'room:create', { name: 'Ida' })).error, /Too many/)
+
+  const view = await waitForView(friend, (v) => v.members[0].connected === false)
+  assert.equal(view.members[1].connected, true)
 })
 
 test('a hosted game hides other players coins and cards, and enforces turns', async () => {

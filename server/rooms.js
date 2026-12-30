@@ -5,8 +5,21 @@ import { OPENING_RULES } from './openingRules.js'
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const MAX_NAME_LENGTH = 20
+export const MAX_ROOMS = 200
 
 const rooms = new Map()
+
+function anyoneHere(room) {
+  return room.members.some((m) => m.connected)
+}
+
+// At the limit, the longest-idle empty room makes way for a new one.
+function makeSpace() {
+  if (rooms.size < MAX_ROOMS) return
+  const empty = [...rooms.values()].filter((room) => !anyoneHere(room))
+  if (!empty.length) throw new Error('The server is full. Try again later')
+  rooms.delete(empty.reduce((oldest, room) => (room.lastActive < oldest.lastActive ? room : oldest)).code)
+}
 
 function newCode() {
   let code
@@ -41,9 +54,11 @@ export function getRoom(code) {
 }
 
 export function createRoom(name) {
+  const host = newMember(cleanName(name))
+  makeSpace()
   const room = {
     code: newCode(),
-    members: [newMember(cleanName(name))],
+    members: [host],
     openingRule: 'winner',
     game: null,
     lastActive: Date.now(),
@@ -193,8 +208,7 @@ export function roomView(room, member) {
 export function sweepRooms(maxIdleMs) {
   const now = Date.now()
   for (const [code, room] of rooms) {
-    const anyoneHere = room.members.some((m) => m.connected)
-    if (!anyoneHere && now - room.lastActive > maxIdleMs) rooms.delete(code)
+    if (!anyoneHere(room) && now - room.lastActive > maxIdleMs) rooms.delete(code)
   }
 }
 

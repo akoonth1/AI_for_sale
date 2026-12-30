@@ -1,6 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addBot, createRoom, getRoom, joinRoom, leaveRoom, restartGame, roomView, setOpeningRule, startGame, takeOver } from './rooms.js'
+import { MAX_ROOMS, addBot, createRoom, getRoom, joinRoom, leaveRoom, restartGame, roomView, setOpeningRule, startGame, sweepRooms, takeOver } from './rooms.js'
+
+test('at the room limit an empty room makes way, and occupied rooms are never dropped', () => {
+  sweepRooms(-1)
+  const rooms = Array.from({ length: MAX_ROOMS }, () => createRoom('Ann'))
+  for (const { member } of rooms) member.connected = true
+  assert.throws(() => createRoom('Bob'), /server is full/)
+
+  rooms[3].member.connected = false
+  createRoom('Bob')
+  assert.equal(getRoom(rooms[3].room.code), null)
+  assert.ok(getRoom(rooms[4].room.code))
+
+  for (const { member } of rooms) member.connected = false
+  sweepRooms(-1)
+})
 
 // Builds a room of connected people, then adds AI players.
 function makeRoom(names, bots = 0) {
