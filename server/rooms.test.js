@@ -1,6 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_ROOMS, addBot, createRoom, getRoom, joinRoom, leaveRoom, restartGame, roomView, setOpeningRule, startGame, sweepRooms, takeOver } from './rooms.js'
+import { MAX_ROOMS, addBot, createRoom, getRoom, joinRoom, leaveRoom, restartGame, roomView, setOpeningRule, setReady, startGame, sweepRooms, takeOver } from './rooms.js'
+
+test('players get ready after a game, only the host sees who, and a new game resets it', () => {
+  const { room, people: [ann, bob, cy] } = makeRoom(['Ann', 'Bob', 'Cy'])
+  startGame(room, ann)
+  assert.throws(() => setReady(room, bob, true), /finished/)
+
+  room.game.stage = 'complete'
+  setReady(room, bob, true)
+  assert.deepEqual(roomView(room, ann).members.map((m) => m.ready), [false, true, false])
+  assert.equal(roomView(room, bob).ready, true)
+  assert.ok(roomView(room, cy).members.every((m) => !('ready' in m)))
+
+  bob.connected = false
+  assert.equal(roomView(room, ann).members[1].ready, false)
+
+  bob.connected = true
+  restartGame(room, ann)
+  assert.equal(roomView(room, bob).ready, false)
+})
 
 test('at the room limit an empty room makes way, and occupied rooms are never dropped', () => {
   sweepRooms(-1)

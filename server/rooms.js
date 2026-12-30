@@ -147,6 +147,14 @@ export function restartGame(room, member) {
   requireHost(room, member)
   if (room.game?.stage !== 'complete') throw new Error('The current game is not finished')
   room.game = createGame(room.members.length, Math.random, room.openingRule)
+  for (const each of room.members) each.ready = false
+  room.lastActive = Date.now()
+}
+
+/** Lets a player tell the host they want another game. */
+export function setReady(room, member, ready) {
+  if (room.game?.stage !== 'complete') throw new Error('You can only get ready once a game has finished')
+  member.ready = Boolean(ready)
   room.lastActive = Date.now()
 }
 
@@ -185,13 +193,15 @@ export function settleRound(room) {
 export function roomView(room, member) {
   const seat = seatOf(room, member)
   const status = !room.game ? 'lobby' : room.game.stage === 'complete' ? 'complete' : 'playing'
+  const isHost = seat === hostSeat(room)
 
   return {
     code: room.code,
     status,
     seat,
     hostSeat: hostSeat(room),
-    isHost: seat === hostSeat(room),
+    isHost,
+    ready: Boolean(member.ready),
     openingRule: room.openingRule,
     members: room.members.map((m, index) => ({
       seat: index + 1,
@@ -199,6 +209,8 @@ export function roomView(room, member) {
       isBot: m.isBot,
       style: m.isBot ? (m.style ?? 'normal') : null,
       connected: m.connected,
+      // Only the host is told who is ready.
+      ...(isHost && { ready: Boolean(m.ready) && m.connected && !m.isBot }),
     })),
     game: room.game ? gameView(room.game, seat) : null,
   }

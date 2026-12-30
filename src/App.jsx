@@ -52,6 +52,7 @@ function App() {
       pass={room.pass}
       sell={room.sell}
       restartGame={room.restartGame}
+      setReady={room.setReady}
       leaveRoom={room.leaveRoom}
       takeOver={room.takeOver}
     />
@@ -188,7 +189,7 @@ function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot, setOpen
   )
 }
 
-function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver }) {
+function Table({ view, error, bid, pass, sell, restartGame, setReady, leaveRoom, takeOver }) {
   const { seat, members } = view
   const revealed = view.game.sale?.status === 'resolved'
   // With reduced motion there is no flip to wait for.
@@ -250,7 +251,7 @@ function Table({ view, error, bid, pass, sell, restartGame, leaveRoom, takeOver 
       )}
 
       {game.stage === 'complete' && (
-        <Standings results={game.results} isHost={view.isHost} nameOf={nameOf} restartGame={restartGame} />
+        <Standings results={game.results} view={view} nameOf={nameOf} restartGame={restartGame} setReady={setReady} />
       )}
 
       {game.stage !== 'buying' && <ItemBoard sold={game.sold ?? {}} nameOf={nameOf} />}
@@ -340,6 +341,9 @@ function PlayerRow({ player, view, nameOf, takeOver }) {
         {isMe && <span className="badge">You</span>}
         {isBot && <span className="badge">{aiLabel(style)}</span>}
         {!isBot && !connected && <span className="badge muted">offline</span>}
+        {game.stage === 'complete' && !isMe && members[player.seat - 1]?.ready && (
+          <span className="badge ready">Ready</span>
+        )}
         {!isBot && !connected && view.isHost && game.stage !== 'complete' && (
           <button type="button" className="secondary small" onClick={() => takeOver(player.seat)}>
             Let AI play
@@ -541,7 +545,7 @@ function ItemBoard({ sold, nameOf }) {
   )
 }
 
-function Standings({ results, isHost, nameOf, restartGame }) {
+function Standings({ results, view, nameOf, restartGame, setReady }) {
   const winnerNames = results.winners.map(nameOf).join(' and ')
 
   return (
@@ -567,14 +571,40 @@ function Standings({ results, isHost, nameOf, restartGame }) {
           ))}
         </tbody>
       </table>
-      {isHost ? (
-        <button type="button" onClick={restartGame}>
-          Play again
-        </button>
+      {view.isHost ? (
+        <>
+          <ReadyCue view={view} />
+          <button type="button" onClick={restartGame}>
+            Play again
+          </button>
+        </>
       ) : (
-        <p className="muted">Waiting for the host to start another game.</p>
+        <>
+          <button type="button" className={view.ready ? 'secondary' : undefined} onClick={() => setReady(!view.ready)}>
+            {view.ready ? 'Cancel ready' : 'Ready for the next game'}
+          </button>
+          <p className="muted">
+            {view.ready && 'The host can see that you are ready. '}
+            Waiting for the host to start another game.
+          </p>
+        </>
       )}
     </section>
+  )
+}
+
+// Tells the host which of the other people want another game.
+function ReadyCue({ view }) {
+  const others = view.members.filter((member) => !member.isBot && member.seat !== view.hostSeat)
+  const waiting = others.filter((member) => !member.ready)
+  if (others.length === 0) return null
+
+  return (
+    <p role="status" className={waiting.length === 0 ? 'all-ready' : undefined}>
+      {waiting.length === 0
+        ? 'Everyone is ready for the next game.'
+        : `${others.length - waiting.length} of ${others.length} ready. Waiting for ${waiting.map((member) => member.name).join(', ')}.`}
+    </p>
   )
 }
 

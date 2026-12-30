@@ -18,6 +18,7 @@ import {
   settleRound,
   sell,
   setOpeningRule,
+  setReady,
   startGame,
   sweepRooms,
   takeOver,
@@ -223,6 +224,7 @@ io.on('connection', (socket) => {
   socket.on('room:opening-rule', (payload, ack) => act(ack, (room, member) => setOpeningRule(room, member, payload?.rule)))
   socket.on('room:start', (_payload, ack) => act(ack, startGame))
   socket.on('room:restart', (_payload, ack) => act(ack, restartGame))
+  socket.on('room:ready', (payload, ack) => act(ack, (room, member) => setReady(room, member, payload?.ready)))
   socket.on('room:take-over', (payload, ack) => act(ack, (room, member) => takeOver(room, member, Number(payload?.seat))))
   socket.on('game:bid', (payload, ack) => act(ack, (room, member) => bid(room, member, payload?.amount)))
   socket.on('game:pass', (_payload, ack) => act(ack, passTurn))

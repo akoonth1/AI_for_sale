@@ -167,6 +167,16 @@ button.small {
   font-size: 0.75rem;
 }
 
+.badge.ready,
+.all-ready {
+  color: #16a34a;
+  font-weight: 600;
+}
+
+.badge.ready {
+  border-color: currentColor;
+}
+
 .panel {
   display: flex;
   flex-direction: column;

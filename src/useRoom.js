@@ -96,6 +96,7 @@ export function useRoom() {
     setOpeningRule: (rule) => send('room:opening-rule', { rule }),
     startGame: () => send('room:start'),
     restartGame: () => send('room:restart'),
+    setReady: (ready) => send('room:ready', { ready }),
     bid: (amount) => send('game:bid', { amount }),
     pass: () => send('game:pass'),
     sell: (itemId) => send('game:sell', { itemId }),
