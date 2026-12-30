@@ -25,7 +25,7 @@ AI players play the rulebook rule as before. Under the other two they adjust the
 
 ## Run it
 
-Needs Node 20 or newer.
+Needs Node 22.12 or newer.
 
 ```bash
 npm install
@@ -46,9 +46,19 @@ Open the page, enter a name, and create a room. Share the four-letter code. Ever
 The server keeps games in memory and runs on whichever machine you start it on. Friends need a way to reach it:
 
 - **Easiest:** run `npm start` on your computer and expose port 3001 with a tunnel such as `cloudflared tunnel --url http://localhost:3001` or `ngrok http 3001`. Send them the URL it prints.
-- **Always on:** deploy to a small Node host (Render, Fly.io, Railway). Set `PORT` if the host asks for it. Note that restarting the server clears games in progress.
+- **Hosted:** deploy it so your computer can stay off (see below).
 
 Players who close the page or lose connection can reopen it on the same device and get their seat back. The session is kept in that browser's local storage.
+
+## Free hosting on Render
+
+`render.yaml` holds the settings.
+
+1. Sign up at Render with your GitHub account.
+2. Choose **New**, then **Blueprint**, and pick this repository.
+3. Approve the service. When the deploy finishes, send your friends the address Render shows.
+
+Pushing to GitHub redeploys the game. The free plan sleeps after 15 minutes without traffic and takes about a minute to wake, and Render can restart it at any time. Sleeping, restarting and redeploying all clear rooms and games in progress, so don't push during a game.
 
 ## AI players and leaving
 

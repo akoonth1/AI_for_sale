@@ -1,8 +1,8 @@
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
-// Tunnels connect from this machine and name the real visitor in a header. Anyone else could fake it.
-export function visitorAddress({ address, headers }) {
-  if (!LOOPBACK.has(address)) return address
+// Tunnels (from this machine) and Render's proxy name the real visitor in a header. Direct visitors could fake it.
+export function visitorAddress({ address, headers }, onRender = Boolean(process.env.RENDER)) {
+  if (!onRender && !LOOPBACK.has(address)) return address
   return headers['cf-connecting-ip'] ?? headers['x-forwarded-for']?.split(',').at(-1).trim() ?? address
 }
 
