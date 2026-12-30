@@ -94,6 +94,7 @@ export function useRoom() {
     removeBot: () => send('room:remove-bot'),
     takeOver: (seat) => send('room:take-over', { seat }),
     setOpeningRule: (rule) => send('room:opening-rule', { rule }),
+    setHideHistory: (hide) => send('room:hide-history', { hide }),
     startGame: () => send('room:start'),
     restartGame: () => send('room:restart'),
     setReady: (ready) => send('room:ready', { ready }),

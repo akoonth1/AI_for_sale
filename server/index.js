@@ -17,6 +17,7 @@ import {
   roundFinished,
   settleRound,
   sell,
+  setHideHistory,
   setOpeningRule,
   setReady,
   startGame,
@@ -222,7 +223,8 @@ io.on('connection', (socket) => {
   socket.on('room:add-bot', (payload, ack) => act(ack, (room, member) => addBot(room, member, payload?.style)))
   socket.on('room:remove-bot', (_payload, ack) => act(ack, removeBot))
   socket.on('room:opening-rule', (payload, ack) => act(ack, (room, member) => setOpeningRule(room, member, payload?.rule)))
-  socket.on('room:start', (_payload, ack) => act(ack, startGame))
+  socket.on('room:hide-history', (payload, ack) => act(ack, (room, member) => setHideHistory(room, member, payload?.hide)))
+  socket.on('room:start',(_payload, ack) => act(ack, startGame))
   socket.on('room:restart', (_payload, ack) => act(ack, restartGame))
   socket.on('room:ready', (payload, ack) => act(ack, (room, member) => setReady(room, member, payload?.ready)))
   socket.on('room:take-over', (payload, ack) => act(ack, (room, member) => takeOver(room, member, Number(payload?.seat))))

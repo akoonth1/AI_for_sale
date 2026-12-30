@@ -1,6 +1,24 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_ROOMS, addBot, createRoom, getRoom, joinRoom, leaveRoom, restartGame, roomView, setOpeningRule, setReady, startGame, sweepRooms, takeOver } from './rooms.js'
+import { MAX_ROOMS, addBot, createRoom, getRoom, joinRoom, leaveRoom, restartGame, roomView, setHideHistory, setOpeningRule, setReady, startGame, sweepRooms, takeOver } from './rooms.js'
+
+test('the host can hide numbers sold and recent moves from everyone', () => {
+  const { room, people: [ann, bob, cy] } = makeRoom(['Ann', 'Bob', 'Cy'])
+  assert.throws(() => setHideHistory(room, bob, true), /host/)
+  setHideHistory(room, ann, true)
+  startGame(room, ann)
+  assert.throws(() => setHideHistory(room, ann, false), /before the game/)
+
+  room.game.log.push({ id: 1, type: 'bid', seat: 2, amount: 1000 })
+  room.game.sold = { 7: 2 }
+  for (const person of [ann, bob, cy]) {
+    const view = roomView(room, person)
+    assert.equal(view.hideHistory, true)
+    assert.deepEqual(view.game.log, [])
+    assert.deepEqual(view.game.sold, {})
+  }
+  assert.equal(room.game.log.length, 1)
+})
 
 test('players get ready after a game, only the host sees who, and a new game resets it', () => {
   const { room, people: [ann, bob, cy] } = makeRoom(['Ann', 'Bob', 'Cy'])

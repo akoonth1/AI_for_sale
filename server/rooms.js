@@ -60,6 +60,7 @@ export function createRoom(name) {
     code: newCode(),
     members: [host],
     openingRule: 'winner',
+    hideHistory: false,
     game: null,
     lastActive: Date.now(),
   }
@@ -135,6 +136,20 @@ export function setOpeningRule(room, member, rule) {
   room.openingRule = rule
 }
 
+/** Turns off the numbers sold board and the list of recent moves for everyone. */
+export function setHideHistory(room, member, hide) {
+  requireHost(room, member)
+  if (room.game) throw new Error('Choose what to hide before the game starts')
+  room.hideHistory = Boolean(hide)
+}
+
+// Hidden history is never sent, so it cannot be read out of the page.
+function viewGame(room, seat) {
+  if (!room.game) return null
+  const view = gameView(room.game, seat)
+  return room.hideHistory ? { ...view, log: [], sold: {} } : view
+}
+
 export function startGame(room, member) {
   requireHost(room, member)
   if (room.game) throw new Error('A game is already running')
@@ -203,6 +218,7 @@ export function roomView(room, member) {
     isHost,
     ready: Boolean(member.ready),
     openingRule: room.openingRule,
+    hideHistory: room.hideHistory,
     members: room.members.map((m, index) => ({
       seat: index + 1,
       name: m.name,
@@ -212,7 +228,7 @@ export function roomView(room, member) {
       // Only the host is told who is ready.
       ...(isHost && { ready: Boolean(m.ready) && m.connected && !m.isBot }),
     })),
-    game: room.game ? gameView(room.game, seat) : null,
+    game: viewGame(room, seat),
   }
 }
 

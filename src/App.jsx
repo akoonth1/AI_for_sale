@@ -39,6 +39,7 @@ function App() {
         addBot={room.addBot}
         removeBot={room.removeBot}
         setOpeningRule={room.setOpeningRule}
+        setHideHistory={room.setHideHistory}
       />
     )
   }
@@ -107,7 +108,7 @@ function Lobby({ connected, error, createRoom, joinRoom }) {
   )
 }
 
-function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot, setOpeningRule }) {
+function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot, setOpeningRule, setHideHistory }) {
   const count = view.members.length
   const hasBots = view.members.some((member) => member.isBot)
   const [style, setStyle] = useState('normal')
@@ -171,6 +172,15 @@ function Waiting({ view, error, startGame, leaveRoom, addBot, removeBot, setOpen
         <p>Opening bid: {openingRule.label}</p>
       )}
       <p className="muted">{openingRule.description}</p>
+
+      {view.isHost ? (
+        <label className="row">
+          <input type="checkbox" checked={view.hideHistory} onChange={(event) => setHideHistory(event.target.checked)} />
+          Hide numbers sold and recent moves
+        </label>
+      ) : (
+        <p>Numbers sold and recent moves: {view.hideHistory ? 'hidden' : 'shown'}</p>
+      )}
 
       {view.isHost ? (
         <button type="button" disabled={count < 3} onClick={startGame}>
@@ -254,7 +264,7 @@ function Table({ view, error, bid, pass, sell, restartGame, setReady, leaveRoom,
         <Standings results={game.results} view={view} nameOf={nameOf} restartGame={restartGame} setReady={setReady} />
       )}
 
-      {game.stage !== 'buying' && <ItemBoard sold={game.sold ?? {}} nameOf={nameOf} />}
+      {!view.hideHistory && game.stage !== 'buying' && <ItemBoard sold={game.sold ?? {}} nameOf={nameOf} />}
 
       {game.log.length > 0 && <MoveLog log={game.log} nameOf={nameOf} />}
 

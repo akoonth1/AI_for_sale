@@ -23,6 +23,10 @@ The host picks one in the lobby. It stays the same when you play again.
 
 AI players play the rulebook rule as before. Under the other two they adjust their limit when they open the bidding: hard and frugal bid more, premium and middle class stay the same, and the rest bid a little less (depending on the number of players). Selling is simultaneous, so it does not change.
 
+### Hidden history
+
+The host can tick **Hide numbers sold and recent moves** in the lobby. The board and the move list are then left out for every player, so you have to remember what you saw. It stays the same when you play again.
+
 ## Run it
 
 Needs Node 22.12 or newer.
