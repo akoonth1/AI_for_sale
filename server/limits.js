@@ -2,8 +2,12 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
 // Tunnels (from this machine) and Render's proxy name the real visitor in a header. Direct visitors could fake it.
 export function visitorAddress({ address, headers }, onRender = Boolean(process.env.RENDER)) {
-  if (!onRender && !LOOPBACK.has(address)) return address
-  return headers['cf-connecting-ip'] ?? headers['x-forwarded-for']?.split(',').at(-1).trim() ?? address
+  const cloudflare = headers['cf-connecting-ip']
+  const forwarded = headers['x-forwarded-for']?.split(',').at(-1).trim()
+  if (onRender) return cloudflare ?? forwarded ?? address
+  // Tunnels add the visitor to the end of X-Forwarded-For, but some pass a faked Cloudflare header through.
+  if (LOOPBACK.has(address)) return forwarded ?? cloudflare ?? address
+  return address
 }
 
 /** Allows each key `max` recorded events per time window. */

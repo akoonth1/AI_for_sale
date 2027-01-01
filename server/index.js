@@ -55,7 +55,7 @@ function serveClient(req, res) {
     res.end('Bad request')
     return
   }
-  const isFile = requested.startsWith(DIST + path.sep) &&existsSync(requested) && statSync(requested).isFile()
+  const isFile = requested.startsWith(DIST + path.sep) && statSync(requested, { throwIfNoEntry: false })?.isFile()
   const file = isFile ? requested : path.join(DIST, 'index.html')
 
   if (!existsSync(file)) {
@@ -65,7 +65,7 @@ function serveClient(req, res) {
   }
 
   res.writeHead(200, { 'Content-Type': MIME_TYPES[path.extname(file)] ?? 'application/octet-stream' })
-  createReadStream(file).pipe(res)
+  createReadStream(file).on('error', () => res.destroy()).pipe(res)
 }
 
 const httpServer = createServer(serveClient)
@@ -224,7 +224,7 @@ io.on('connection', (socket) => {
   socket.on('room:remove-bot', (_payload, ack) => act(ack, removeBot))
   socket.on('room:opening-rule', (payload, ack) => act(ack, (room, member) => setOpeningRule(room, member, payload?.rule)))
   socket.on('room:hide-history', (payload, ack) => act(ack, (room, member) => setHideHistory(room, member, payload?.hide)))
-  socket.on('room:start',(_payload, ack) => act(ack, startGame))
+  socket.on('room:start', (_payload, ack) => act(ack, startGame))
   socket.on('room:restart', (_payload, ack) => act(ack, restartGame))
   socket.on('room:ready', (payload, ack) => act(ack, (room, member) => setReady(room, member, payload?.ready)))
   socket.on('room:take-over', (payload, ack) => act(ack, (room, member) => takeOver(room, member, Number(payload?.seat))))

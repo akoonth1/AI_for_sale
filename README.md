@@ -54,6 +54,10 @@ The server keeps games in memory and runs on whichever machine you start it on. 
 
 Players who close the page or lose connection can reopen it on the same device and get their seat back. The session is kept in that browser's local storage.
 
+## Limits
+
+Each visitor can create 20 rooms and enter 20 wrong room codes every 10 minutes. Rejoining your own seat is never limited. The server holds up to 200 rooms.
+
 ## Free hosting on Render
 
 `render.yaml` holds the settings.
@@ -63,6 +67,10 @@ Players who close the page or lose connection can reopen it on the same device a
 3. Approve the service. When the deploy finishes, send your friends the address Render shows.
 
 Pushing to GitHub redeploys the game. The free plan sleeps after 15 minutes without traffic and takes about a minute to wake, and Render can restart it at any time. Sleeping, restarting and redeploying all clear rooms and games in progress, so don't push during a game.
+
+## Playing again
+
+When a game ends, each player can press **Ready for the next game**. Only the host sees who is ready, and can press **Play again** at any time.
 
 ## AI players and leaving
 
@@ -84,6 +92,7 @@ Covers the rules (coins, passing, last-player payment, round order, sale ranking
 - `server/engine.js`: the rules. No I/O, so it is easy to test.
 - `server/rooms.js`: room codes, seats, reconnect tokens, and the per-player view.
 - `server/index.js`: Socket.IO handlers and static file serving for the built client.
+- `server/limits.js`: visitor addresses and the abuse limits.
 - `src/`: React client. `useRoom.js` handles the socket and session; `App.jsx` has the lobby, waiting room and table.
 
 ## Differences from the For Sale project
